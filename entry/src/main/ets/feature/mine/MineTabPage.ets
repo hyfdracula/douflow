@@ -346,8 +346,8 @@ export struct MineTabPage {
               'qa_filter',
               330,
               $r('sys.symbol.funnel'),
-              '纯净信息流筛选引擎',
-              '自动屏蔽广告、直播插卡、自定义关键词与作者过滤',
+              '纯净筛选与热搜开关',
+              '一键关闭热搜榜、拦截广告与直播插卡、屏蔽关键词与作者',
               () => {
                 this.stack.pushPathByName('settings_filter', new Object());
               }

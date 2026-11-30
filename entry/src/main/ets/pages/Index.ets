@@ -55,6 +55,7 @@ struct Index {
   @StorageLink('themeReq') @Watch('onThemeReq') themeReq: string = '';
   @StorageLink('incomingDouyinLink') @Watch('onIncomingLink') incomingDouyinLink: string = '';
   @StorageLink('needVerifyNoticeTick') @Watch('onVerifyNotice') needVerifyNoticeTick: number = 0;
+  @StorageLink('webBridgeActive') webBridgeActive: boolean = false;
 
   @State private themeMode: string = THEME_AUTO;
   @State private themeVeilOn: boolean = false;
@@ -300,8 +301,10 @@ struct Index {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      // 1. 后台 1x1 隐形 ArkWeb 身份铸造与官方 bdms 签名宿主
-      DouWebBridgeHost()
+      // 1. 按需挂载的 1x1 隐形 ArkWeb 身份铸造与官方 bdms 签名宿主（常态卸载零内存开销）
+      if (this.webBridgeActive) {
+        DouWebBridgeHost()
+      }
 
       // 2. 全站 Navigation 主路由栈
       Navigation(this.stack) {

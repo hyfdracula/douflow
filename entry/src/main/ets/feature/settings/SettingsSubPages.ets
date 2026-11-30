@@ -161,8 +161,8 @@ export struct SettingsAppearancePage {
 
             SettingsGroupTitle({ label: '动态桌面图标（API 26 免重启生效）' })
             Row({ space: 10 }) {
-              this.IconChoiceCard('default', '暗夜流光（默认）', $r('app.media.icon_default_dark'))
-              this.IconChoiceCard('neon_pulse', '霓虹绯红', $r('app.media.icon_neon_pulse'))
+              this.IconChoiceCard('default', '暗夜音符（默认）', $r('app.media.icon_default_dark'))
+              this.IconChoiceCard('neon_pulse', '纯白音符', $r('app.media.icon_neon_pulse'))
             }
             .width('100%')
 
@@ -305,7 +305,7 @@ export struct SettingsPlayerPage {
             SettingsToggleCard({
               icon: $r('sys.symbol.link'),
               title: '自动识别剪贴板抖音口令',
-              subtitle: '复制 v.douyin.com 分享文案后打开发现页浮卡直达',
+              subtitle: '复制 v.douyin.com 分享文案后在口令直达页快速解析',
               isOn: this.clipboardAuto,
               onChanged: (v: boolean) => {
                 this.clipboardAuto = v;
@@ -367,6 +367,7 @@ export struct SettingsFilterPage {
 
   @State private filterAds: boolean = true;
   @State private filterLive: boolean = true;
+  @State private showHotSearch: boolean = true;
   @State private minDigg: string = '0';
   @State private keywords: string[] = [];
   @State private newKeyword: string = '';
@@ -375,6 +376,7 @@ export struct SettingsFilterPage {
     const cfg: AppSettings = PrefsStore.settings();
     this.filterAds = cfg.filterAds;
     this.filterLive = cfg.filterLiveCards;
+    this.showHotSearch = cfg.showHotSearch;
     this.minDigg = String(cfg.minDiggFilter);
     this.keywords = cfg.blockedKeywords.slice();
   }
@@ -383,6 +385,7 @@ export struct SettingsFilterPage {
     const cfg: AppSettings = PrefsStore.settings();
     cfg.filterAds = this.filterAds;
     cfg.filterLiveCards = this.filterLive;
+    cfg.showHotSearch = this.showHotSearch;
     cfg.minDiggFilter = Number(this.minDigg);
     cfg.blockedKeywords = this.keywords.slice();
     PrefsStore.saveSettings(cfg);
@@ -415,6 +418,17 @@ export struct SettingsFilterPage {
 
         Scroll() {
           Column({ space: 9 }) {
+            SettingsToggleCard({
+              icon: $r('sys.symbol.flame_fill'),
+              title: '搜索页显示抖音热搜榜',
+              subtitle: '关闭后搜索页保持极简，且不再请求热搜词接口',
+              isOn: this.showHotSearch,
+              onChanged: (v: boolean) => {
+                this.showHotSearch = v;
+                this.save();
+              }
+            })
+
             SettingsToggleCard({
               icon: $r('sys.symbol.nosign'),
               title: '自动拦截广告卡片',
@@ -598,7 +612,7 @@ export struct SettingsEnginePage {
               .width('100%')
 
               this.DiagRow('纯算 Fast-Path 命中', this.stats.fastPathHits + ' 次（SM3 + ABogus + WebSign）')
-              this.DiagRow('ArkWeb 官方 bdms 护航', this.stats.webBridgeHits + ' 次（' + (this.stats.webBridgeReady ? '已就绪' : '初始化中') + '）')
+              this.DiagRow('ArkWeb 按需护航', this.stats.webBridgeHits + ' 次（' + (this.stats.webBridgeReady ? '运行中' : '休眠待命 · 零占用') + '）')
               this.DiagRow('访客 ttwid / webid', (this.stats.hasTtwid ? '已就绪' : '待获取') + ' / ' + (this.stats.hasWebid ? '已就绪' : '待获取'))
               this.DiagRow('高阶身份 UIFID', this.stats.hasUifid ? '已铸造（支持详情/评论/主页）' : '等待 ArkWeb 静默同步')
               this.DiagRow('账号登录态', this.stats.isLoggedIn ? '已登录（支持关注/互动/评论）' : '游客免登模式')
@@ -713,11 +727,11 @@ export struct SettingsEnginePage {
 
             // 开源与隐私声明
             Column({ space: 6 }) {
-              Text('DouFlow v1.0.0 · GPL-3.0 开源')
+              Text('抖音山寨版 v1.1.0 (DouFlow) · GPL-3.0 开源')
                 .fontSize(Tokens.fsSub)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(Tokens.fg)
-              Text('100% 鸿蒙原生（HarmonyOS NEXT API 26 / ArkTS / 零第三方 ohpm 依赖）。所有账号凭据、收藏、历史与设置仅保存在当前设备本地，不经任何中转服务器。本项目仅用于鸿蒙原生技术研究与个人学习交流。')
+              Text('100% 鸿蒙原生（HarmonyOS NEXT API 26 / ArkTS / 零第三方 ohpm 依赖）。极简纯净刷视频体验，所有账号凭据、收藏、历史与设置仅保存在当前设备本地，不经任何中转服务器。本项目仅用于鸿蒙原生技术研究与个人学习交流。')
                 .fontSize(Tokens.fsCaption)
                 .fontColor(Tokens.dim2)
                 .lineHeight(18)

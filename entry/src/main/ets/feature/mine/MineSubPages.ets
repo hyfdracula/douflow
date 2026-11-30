@@ -4,6 +4,7 @@ import { EmptyStateView, SubPageHeader } from '../../common/Chrome';
 import { Format, ParsedDouyinLink } from '../../common/Format';
 import { Haptics } from '../../common/Haptics';
 import { Mat } from '../../common/Mat';
+import { SafeArea } from '../../common/SafeArea';
 import { Toast } from '../../common/Toast';
 import { Tokens } from '../../common/Tokens';
 import {
@@ -368,9 +369,17 @@ export struct LinkParserPage {
   @State private statusNote: string = '';
 
   aboutToAppear(): void {
+    SafeArea.syncSystemBar(Tokens.isDark, Tokens.bg);
     const clip: string = Format.readClipboardText();
     if (Format.parseDouyinInput(clip).kind !== 'none') {
       this.input = clip;
+    }
+  }
+
+  aboutToDisappear(): void {
+    const tab: number = AppStorage.get<number>('shellTab') ?? 0;
+    if (tab === 0) {
+      SafeArea.syncSystemBar(true, '#050608');
     }
   }
 

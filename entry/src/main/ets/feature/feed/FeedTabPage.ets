@@ -1,8 +1,7 @@
-import { EmptyStateView, GlassSymbolButton } from '../../common/Chrome';
+import { EmptyStateView } from '../../common/Chrome';
 import { Haptics } from '../../common/Haptics';
 import { Mat } from '../../common/Mat';
 import { Motion, MOTION_VIVID } from '../../common/Motion';
-import { SegmentOption, SlidingSegment } from '../../common/SlidingSegment';
 import { Toast } from '../../common/Toast';
 import { Tokens } from '../../common/Tokens';
 import { DouVideoItem, MixRouteParam, SearchRouteParam, UserProfileRouteParam } from '../../common/Types';
@@ -11,18 +10,22 @@ import { VideoFeedDataSource } from '../../core/player/ShortVideoPlayer';
 import { CommentSheetContent } from './CommentSheet';
 import { FeedVideoSlide } from './FeedVideoSlide';
 
-const FEED_CHANNELS: SegmentOption[] = [
+interface TopChannelItem {
+  id: string;
+  label: string;
+}
+
+const FEED_CHANNELS: TopChannelItem[] = [
   { id: 'rec', label: '推荐' },
-  { id: 'curated', label: '精选' },
   { id: 'follow', label: '关注' }
 ];
 
 /**
- * 沉浸式竖屏刷抖音主页面：
- * - 顶部通透悬浮频道胶囊（无顶部发雾遮罩），支持右 -> 左错峰横扫入场；
- * - 搜索圆钮外层承载横扫位移，内层独立挂载 geometryTransition，杜绝切页坐标卡死；
- * - 独立 0x0 锚点绑定评论 bindSheet，隔离多个浮层互不冲突；
- * - 上下垂直 Swiper + LazyForEach + cachedCount(1) 丝滑连刷并自动续载。
+ * 极简沉浸式竖屏刷视频主页：
+ * - 顶栏紧贴屏幕最上缘，零气泡零实时模糊过绘，仅保留清爽无遮挡「推荐 | 关注」文字切换与左右贴边小图标；
+ * - 搜索图标外层承载右 -> 左横扫位移，内层独立挂载 geometryTransition；
+ * - 独立 0x0 锚点绑定评论 bindSheet；
+ * - 进入清屏模式自动隐藏顶栏，实现 100% 无遮挡观影。
  */
 @Component
 export struct FeedTabPage {
@@ -33,6 +36,7 @@ export struct FeedTabPage {
   @StorageLink('bottomInset') bottomInset: number = 20;
   @StorageLink('hdsOn') hdsOn: boolean = true;
   @StorageLink('motionMode') motionMode: string = MOTION_VIVID;
+  @StorageLink('videoCleanMode') videoCleanMode: boolean = false;
   @StorageLink('tabReselectTick') @Watch('onTabReselect') tabReselectTick: string = '';
 
   @State private channel: string = 'rec';
@@ -97,9 +101,6 @@ export struct FeedTabPage {
       if (page.cursor !== '') {
         this.followCursor = page.cursor;
       }
-    } else if (this.channel === 'curated') {
-      page = await DouFeedApi.fetchCuratedModuleFeed('3003101', this.refreshSeq);
-      this.refreshSeq += 1;
     } else {
       page = await DouFeedApi.fetchRecommendFeed(this.refreshSeq, '');
       this.refreshSeq += 1;
@@ -115,7 +116,7 @@ export struct FeedTabPage {
         this.currentIndex = 0;
         this.swiperCtrl.changeIndex(0, false);
         if (page.filteredCount > 0) {
-          Toast.info('已为你纯净过滤 ' + page.filteredCount + ' 条广告或干扰内容');
+          Toast.info('已自动过滤 ' + page.filteredCount + ' 条广告或直播插卡');
         }
       } else {
         this.dataSource.replaceAllWithDiff([]);
@@ -132,6 +133,7 @@ export struct FeedTabPage {
     if (this.channel === next) {
       return;
     }
+    Haptics.tap();
     this.channel = next;
     this.followCursor = '0';
     this.refreshSeq = 1;
@@ -169,8 +171,8 @@ export struct FeedTabPage {
       // 1. 全屏竖滑短视频主体
       if (this.loading && this.itemCount === 0) {
         Column({ space: 12 }) {
-          LoadingProgress().width(38).height(38).color(Tokens.accent)
-          Text('正在接入抖音推荐流...').fontSize(Tokens.fsFoot).fontColor('#B3FFFFFF')
+          LoadingProgress().width(34).height(34).color(Tokens.accent)
+          Text('正在接入推荐流...').fontSize(Tokens.fsFoot).fontColor('#B3FFFFFF')
         }
         .width('100%')
         .height('100%')
@@ -204,7 +206,7 @@ export struct FeedTabPage {
               index: idx,
               activeIndex: this.currentIndex,
               pageActive: this.isActive && !this.commentSheetOpen,
-              bottomSafeReserve: this.bottomInset + 84,
+              bottomSafeReserve: this.bottomInset + 46,
               onOpenComments: (v: DouVideoItem) => {
                 this.commentTargetId = v.awemeId;
                 this.commentTargetCount = v.commentCount;
@@ -240,73 +242,93 @@ export struct FeedTabPage {
         })
       }
 
-      // 2. 通透悬浮顶栏（零发雾渐变遮罩，右 -> 左错峰横扫）
-      Row({ space: 10 }) {
-        // 左侧刷新 / 口令直达圆钮（最晚横扫：-210vp, 118ms）
+      // 2. 极简贴顶透明顶栏（零气泡、零发雾遮罩、零实时视频模糊；清屏观看时隐藏）
+      if (!this.videoCleanMode) {
         Row() {
-          GlassSymbolButton({
-            symbol: $r('sys.symbol.link'),
-            label: '口令直达',
-            btnSize: 38,
-            iconSize: 18,
-            darkOverlay: true,
-            onTap: () => {
-              this.stack.pushPathByName('link_parser', new Object());
-            }
+          // 左上角贴边：口令直达
+          Stack({ alignContent: Alignment.Center }) {
+            SymbolGlyph($r('sys.symbol.link'))
+              .fontSize(20)
+              .fontColor(['#F2FFFFFF'])
+              .shadow({ radius: 6, color: '#99000000', offsetY: 1 })
+          }
+          .width(38)
+          .height(38)
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+          .accessibilityText('口令直达')
+          .opacity(this.sweepOn() ? (this.hdrEntered ? 1 : 0) : 1)
+          .animation(this.hdrEntered ? Motion.headerOpacityAnim(Motion.HDR_PRIMARY_LEFT_DELAY, this.motionMode) : null)
+          .translate({ x: this.sweepOn() && !this.hdrEntered ? Motion.HDR_PRIMARY_LEFT_X : 0 })
+          .animation(this.hdrEntered ? Motion.headerSweepAnim(Motion.HDR_PRIMARY_LEFT_DELAY, this.motionMode) : null)
+          .onClick(() => {
+            Haptics.tap();
+            this.stack.pushPathByName('link_parser', new Object());
           })
-        }
-        .opacity(this.sweepOn() ? (this.hdrEntered ? 1 : 0) : 1)
-        .animation(this.hdrEntered ? Motion.headerOpacityAnim(Motion.HDR_PRIMARY_LEFT_DELAY, this.motionMode) : null)
-        .translate({ x: this.sweepOn() && !this.hdrEntered ? Motion.HDR_PRIMARY_LEFT_X : 0 })
-        .animation(this.hdrEntered ? Motion.headerSweepAnim(Motion.HDR_PRIMARY_LEFT_DELAY, this.motionMode) : null)
 
-        Blank()
+          Blank()
 
-        // 中间液态玻璃频道胶囊（中拍横扫：-240vp, 52ms）
-        Row() {
-          SlidingSegment({
-            options: FEED_CHANNELS,
-            selected: this.channel,
-            compact: true,
-            darkOverlay: true,
-            onSelect: (id: string) => {
-              this.switchChannel(id);
-            }
-          })
-        }
-        .opacity(this.sweepOn() ? (this.hdrEntered ? 1 : 0) : 1)
-        .animation(this.hdrEntered ? Motion.headerOpacityAnim(Motion.HDR_PRIMARY_RIGHT_INNER_DELAY, this.motionMode) : null)
-        .translate({ x: this.sweepOn() && !this.hdrEntered ? Motion.HDR_PRIMARY_RIGHT_INNER_X : 0 })
-        .animation(this.hdrEntered ? Motion.headerSweepAnim(Motion.HDR_PRIMARY_RIGHT_INNER_DELAY, this.motionMode) : null)
+          // 中间清爽无框文字频道：推荐 | 关注
+          Row({ space: 22 }) {
+            ForEach(FEED_CHANNELS, (ch: TopChannelItem) => {
+              Column({ space: 3 }) {
+                Text(ch.label)
+                  .fontSize(this.channel === ch.id ? 16.5 : 15.5)
+                  .fontWeight(this.channel === ch.id ? FontWeight.Bold : FontWeight.Medium)
+                  .fontColor(this.channel === ch.id ? '#FFFFFF' : '#A6FFFFFF')
+                  .textShadow({ radius: 6, color: '#99000000', offsetY: 1 })
+                  .animation(Motion.fadeOpts(140))
 
-        Blank()
-
-        // 最右侧搜索圆钮（首拍率先横扫：-280vp, 10ms；geometryTransition 严格隔离在内层节点）
-        Row() {
-          Row() {
-            GlassSymbolButton({
-              symbol: $r('sys.symbol.magnifyingglass'),
-              label: '搜索',
-              btnSize: 38,
-              iconSize: 18,
-              darkOverlay: true,
-              onTap: () => {
-                const param: SearchRouteParam = { initialKeyword: '' };
-                this.stack.pushPathByName('search', param);
+                Row()
+                  .width(this.channel === ch.id ? 18 : 0)
+                  .height(2.5)
+                  .borderRadius(2)
+                  .backgroundColor('#FFFFFF')
+                  .animation(Motion.flagshipSnappy())
               }
+              .alignItems(HorizontalAlign.Center)
+              .padding({ left: 4, right: 4, top: 4, bottom: 2 })
+              .onClick(() => {
+                this.switchChannel(ch.id);
+              })
+            }, (ch: TopChannelItem) => ch.id)
+          }
+          .opacity(this.sweepOn() ? (this.hdrEntered ? 1 : 0) : 1)
+          .animation(this.hdrEntered ? Motion.headerOpacityAnim(Motion.HDR_PRIMARY_RIGHT_INNER_DELAY, this.motionMode) : null)
+          .translate({ x: this.sweepOn() && !this.hdrEntered ? Motion.HDR_PRIMARY_RIGHT_INNER_X : 0 })
+          .animation(this.hdrEntered ? Motion.headerSweepAnim(Motion.HDR_PRIMARY_RIGHT_INNER_DELAY, this.motionMode) : null)
+
+          Blank()
+
+          // 右上角贴边：搜索（geometryTransition 独立隔离在内层节点）
+          Row() {
+            Stack({ alignContent: Alignment.Center }) {
+              SymbolGlyph($r('sys.symbol.magnifyingglass'))
+                .fontSize(21)
+                .fontColor(['#F2FFFFFF'])
+                .shadow({ radius: 6, color: '#99000000', offsetY: 1 })
+            }
+            .width(38)
+            .height(38)
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+            .accessibilityText('搜索')
+            .geometryTransition(Motion.geoId('feed_search_orb'), { follow: false })
+            .onClick(() => {
+              Haptics.tap();
+              const param: SearchRouteParam = { initialKeyword: '' };
+              this.stack.pushPathByName('search', param);
             })
           }
-          .geometryTransition(Motion.geoId('feed_search_orb'), { follow: false })
+          .opacity(this.sweepOn() ? (this.hdrEntered ? 1 : 0) : 1)
+          .animation(this.hdrEntered ? Motion.headerOpacityAnim(Motion.HDR_PRIMARY_RIGHT_OUTER_DELAY, this.motionMode) : null)
+          .translate({ x: this.sweepOn() && !this.hdrEntered ? Motion.HDR_PRIMARY_RIGHT_OUTER_X : 0 })
+          .animation(this.hdrEntered ? Motion.headerSweepAnim(Motion.HDR_PRIMARY_RIGHT_OUTER_DELAY, this.motionMode) : null)
         }
-        .opacity(this.sweepOn() ? (this.hdrEntered ? 1 : 0) : 1)
-        .animation(this.hdrEntered ? Motion.headerOpacityAnim(Motion.HDR_PRIMARY_RIGHT_OUTER_DELAY, this.motionMode) : null)
-        .translate({ x: this.sweepOn() && !this.hdrEntered ? Motion.HDR_PRIMARY_RIGHT_OUTER_X : 0 })
-        .animation(this.hdrEntered ? Motion.headerSweepAnim(Motion.HDR_PRIMARY_RIGHT_OUTER_DELAY, this.motionMode) : null)
+        .width('100%')
+        .padding({ left: 10, right: 10, top: this.topInset + 2, bottom: 4 })
+        .alignItems(VerticalAlign.Center)
+        .hitTestBehavior(HitTestMode.Transparent)
+        .transition(TransitionEffect.OPACITY.animation(Motion.fadeOpts(140)))
       }
-      .width('100%')
-      .padding({ left: 14, right: 14, top: this.topInset + 8, bottom: 6 })
-      .alignItems(VerticalAlign.Center)
-      .hitTestBehavior(HitTestMode.Transparent)
 
       // 3. 独立 0x0 锚点绑定评论抽屉 bindSheet
       Row()

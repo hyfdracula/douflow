@@ -1,5 +1,5 @@
 import { HdsNavDestination } from '@kit.UIDesignKit';
-import { EmptyStateView, GlassSymbolButton } from '../../common/Chrome';
+import { EmptyStateView } from '../../common/Chrome';
 import { Haptics } from '../../common/Haptics';
 import { Mat } from '../../common/Mat';
 import { Motion } from '../../common/Motion';
@@ -188,33 +188,34 @@ export struct VideoDetailPage {
           })
         }
 
-        // 顶部返回浮层（完全通透无渐变遮罩）
-        Row({ space: 10 }) {
-          GlassSymbolButton({
-            symbol: $r('sys.symbol.chevron_left'),
-            label: '返回',
-            btnSize: 38,
-            iconSize: 20,
-            darkOverlay: true,
-            onTap: () => {
-              this.stack.pop();
-            }
+        // 顶部返回浮层（极简贴边，零模糊过绘）
+        Row({ space: 8 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            SymbolGlyph($r('sys.symbol.chevron_left'))
+              .fontSize(22)
+              .fontColor(['#FFFFFF'])
+              .shadow({ radius: 6, color: '#99000000', offsetY: 1 })
+          }
+          .width(38)
+          .height(38)
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
+          .accessibilityText('返回')
+          .onClick(() => {
+            Haptics.soft();
+            this.stack.pop();
           })
+
           if (this.param.title !== undefined && this.param.title !== '') {
             Text(this.param.title)
               .fontSize(Tokens.fsSub)
               .fontWeight(FontWeight.Medium)
-              .fontColor('#E6FFFFFF')
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .borderRadius(Tokens.rPill)
-              .backgroundColor(this.hdsOn ? Color.Transparent : '#6610131C')
-              .backgroundEffect(Mat.videoGlassEffect(this.hdsOn, false))
-              .border(Mat.videoRimBorder(this.hdsOn))
+              .fontColor('#F2FFFFFF')
+              .textShadow({ radius: 6, color: '#99000000', offsetY: 1 })
           }
           Blank()
         }
         .width('100%')
-        .padding({ left: 14, right: 14, top: this.topInset + 8 })
+        .padding({ left: 8, right: 12, top: this.topInset + 2 })
         .hitTestBehavior(HitTestMode.Transparent)
 
         Row()

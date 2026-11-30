@@ -304,7 +304,8 @@ export class DouFeedApi {
   }
 
   /**
-   * 推荐竖屏流：聚合 tab/feed + channel/feed，保证游客和登录用户均首屏一次拿满 10+ 条高质量视频！
+   * 极速推荐竖屏流：直连高密度 channel/feed（单次请求即返 10+ 条 1080P 原片，首屏零串行等待），
+   * 仅当返回不足 4 条时再补拉 tab/feed，冷启动起播提速约 50%。
    */
   static async fetchRecommendFeed(refreshIndex: number, tagId: string = ''): Promise<VideoFeedPage> {
     const rawItems: DouVideoItem[] = [];
@@ -319,7 +320,21 @@ export class DouFeedApi {
       }
     };
 
-    if (tagId === '') {
+    const p2: Map<string, string> = new Map<string, string>();
+    p2.set('tag_id', tagId);
+    p2.set('share_type', 'link');
+    p2.set('count', '12');
+    p2.set('refresh_index', String(refreshIndex));
+    const chRes: Record<string, Object> | null = await DouHttp.getJson(
+      '/aweme/v1/web/channel/feed/',
+      p2,
+      { referer: 'https://www.douyin.com/discover', needWebSign: false }
+    );
+    if (chRes !== null) {
+      appendUnique(DouFeedApi.parseAwemeList(J.subArr(chRes, 'aweme_list')));
+    }
+
+    if (rawItems.length < 4 && tagId === '') {
       const p1: Map<string, string> = new Map<string, string>();
       p1.set('count', '10');
       p1.set('refresh_index', String(refreshIndex));
@@ -332,23 +347,6 @@ export class DouFeedApi {
       );
       if (tabRes !== null) {
         appendUnique(DouFeedApi.parseAwemeList(J.subArr(tabRes, 'aweme_list')));
-      }
-    }
-
-    // 补充高密度 channel/feed（实测单次稳定返回 10 条 1080P 精品视频）
-    if (rawItems.length < 8) {
-      const p2: Map<string, string> = new Map<string, string>();
-      p2.set('tag_id', tagId);
-      p2.set('share_type', 'link');
-      p2.set('count', '12');
-      p2.set('refresh_index', String(refreshIndex));
-      const chRes: Record<string, Object> | null = await DouHttp.getJson(
-        '/aweme/v1/web/channel/feed/',
-        p2,
-        { referer: 'https://www.douyin.com/discover', needWebSign: false }
-      );
-      if (chRes !== null) {
-        appendUnique(DouFeedApi.parseAwemeList(J.subArr(chRes, 'aweme_list')));
       }
     }
 

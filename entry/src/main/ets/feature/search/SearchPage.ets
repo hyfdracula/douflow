@@ -4,6 +4,7 @@ import { Format, ParsedDouyinLink } from '../../common/Format';
 import { Haptics } from '../../common/Haptics';
 import { Mat } from '../../common/Mat';
 import { BloomWaveTracker, Motion, MOTION_VIVID } from '../../common/Motion';
+import { SafeArea } from '../../common/SafeArea';
 import { SegmentOption, SlidingSegment } from '../../common/SlidingSegment';
 import { Toast } from '../../common/Toast';
 import { Tokens } from '../../common/Tokens';
@@ -17,7 +18,7 @@ import {
 } from '../../common/Types';
 import { DouInteractApi, SearchPageResult } from '../../core/api/DouInteractApi';
 import { DouHttp } from '../../core/net/DouHttp';
-import { PrefsStore } from '../../core/storage/PrefsStore';
+import { AppSettings, PrefsStore } from '../../core/storage/PrefsStore';
 
 const SORT_OPTIONS: SegmentOption[] = [
   { id: '0', label: '综合' },
@@ -36,6 +37,7 @@ export struct SearchPage {
   @StorageLink('themeDark') themeDark: boolean = false;
   @StorageLink('accentRev') accentRev: number = 0;
   @StorageLink('motionMode') motionMode: string = MOTION_VIVID;
+  @StorageLink('showHotSearch') showHotSearch: boolean = true;
 
   @State private query: string = '';
   @State private sortId: string = '0';
@@ -54,11 +56,28 @@ export struct SearchPage {
   private bloomTimer: number = -1;
 
   aboutToAppear(): void {
+    SafeArea.syncSystemBar(Tokens.isDark, Tokens.bg);
     this.history = PrefsStore.loadSearchHistory();
-    void this.loadHotSuggestions();
+    if (this.showHotSearch) {
+      void this.loadHotSuggestions();
+    }
     if (this.initialKeyword !== '') {
       this.query = this.initialKeyword;
       void this.runSearch(true);
+    }
+  }
+
+  private toggleHotSearchVisible(): void {
+    const cfg: AppSettings = PrefsStore.settings();
+    cfg.showHotSearch = !cfg.showHotSearch;
+    PrefsStore.saveSettings(cfg);
+    Haptics.toggle(cfg.showHotSearch);
+    if (cfg.showHotSearch) {
+      Toast.info('已开启热搜榜');
+      void this.loadHotSuggestions();
+    } else {
+      this.hotWords = [];
+      Toast.info('已关闭热搜榜');
     }
   }
 
@@ -66,6 +85,10 @@ export struct SearchPage {
     if (this.bloomTimer >= 0) {
       clearTimeout(this.bloomTimer);
       this.bloomTimer = -1;
+    }
+    const tab: number = AppStorage.get<number>('shellTab') ?? 0;
+    if (tab === 0) {
+      SafeArea.syncSystemBar(true, '#050608');
     }
   }
 
@@ -291,7 +314,7 @@ export struct SearchPage {
                 .width('100%')
               }
 
-              if (this.hotWords.length > 0) {
+              if (this.showHotSearch) {
                 Column({ space: 10 }) {
                   Row({ space: 6 }) {
                     SymbolGlyph($r('sys.symbol.flame_fill'))
@@ -301,44 +324,75 @@ export struct SearchPage {
                       .fontSize(Tokens.fsSub)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(Tokens.fg)
-                  }
-                  .width('100%')
-
-                  Column({ space: 8 }) {
-                    ForEach(this.hotWords, (hw: DouHotWordItem, idx: number) => {
-                      Row({ space: 10 }) {
-                        Text(String(hw.position))
-                          .fontSize(14)
-                          .fontWeight(FontWeight.Bold)
-                          .fontColor(idx < 3 ? Tokens.accent : Tokens.dim2)
-                          .width(22)
-                          .textAlign(TextAlign.Center)
-                        Text(hw.word)
-                          .fontSize(Tokens.fsBody)
-                          .fontColor(Tokens.fg)
-                          .layoutWeight(1)
-                          .maxLines(1)
-                          .textOverflow({ overflow: TextOverflow.Ellipsis })
-                        Text(Format.count(hw.hotValue))
-                          .fontSize(11.5)
-                          .fontColor(Tokens.dim2)
-                      }
-                      .width('100%')
-                      .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-                      .borderRadius(Tokens.rCard)
-                      .backgroundColor(Mat.cardBg(this.hdsOn))
-                      .border(Mat.cardBorder(this.hdsOn))
-                      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
+                    Blank()
+                    Text('关闭热搜')
+                      .fontSize(Tokens.fsCaption)
+                      .fontColor(Tokens.dim2)
+                      .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                      .borderRadius(Tokens.rPill)
+                      .backgroundColor(Tokens.surface2)
                       .onClick(() => {
-                        Haptics.tap();
-                        this.query = hw.word;
-                        void this.runSearch(true);
+                        this.toggleHotSearchVisible();
                       })
-                    }, (hw: DouHotWordItem) => hw.position + '_' + hw.word)
                   }
                   .width('100%')
+                  .alignItems(VerticalAlign.Center)
+
+                  if (this.hotWords.length > 0) {
+                    Column({ space: 8 }) {
+                      ForEach(this.hotWords, (hw: DouHotWordItem, idx: number) => {
+                        Row({ space: 10 }) {
+                          Text(hw.hotValue <= 0 ? '顶' : String(hw.position))
+                            .fontSize(hw.hotValue <= 0 ? 11.5 : 14)
+                            .fontWeight(FontWeight.Bold)
+                            .fontColor(hw.hotValue <= 0 || idx < 3 ? Tokens.accent : Tokens.dim2)
+                            .width(22)
+                            .textAlign(TextAlign.Center)
+                          Text(hw.word)
+                            .fontSize(Tokens.fsBody)
+                            .fontColor(Tokens.fg)
+                            .layoutWeight(1)
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          if (hw.hotValue > 0) {
+                            Text(Format.count(hw.hotValue))
+                              .fontSize(11.5)
+                              .fontColor(Tokens.dim2)
+                          }
+                        }
+                        .width('100%')
+                        .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+                        .borderRadius(Tokens.rCard)
+                        .backgroundColor(Mat.cardBg(this.hdsOn))
+                        .border(Mat.cardBorder(this.hdsOn))
+                        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
+                        .onClick(() => {
+                          Haptics.tap();
+                          this.query = hw.word;
+                          void this.runSearch(true);
+                        })
+                      }, (hw: DouHotWordItem) => hw.position + '_' + hw.word)
+                    }
+                    .width('100%')
+                  }
                 }
                 .width('100%')
+              } else {
+                Row({ space: 6 }) {
+                  Text('热搜榜已关闭，保持极简搜索')
+                    .fontSize(Tokens.fsCaption)
+                    .fontColor(Tokens.dim2)
+                  Text('重新开启')
+                    .fontSize(Tokens.fsCaption)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(Tokens.accent)
+                    .onClick(() => {
+                      this.toggleHotSearchVisible();
+                    })
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.Center)
+                .padding({ top: 18, bottom: 8 })
               }
             }
             .width('100%')

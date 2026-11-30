@@ -35,6 +35,7 @@ export interface AppSettings {
   preferH265: boolean;
   filterAds: boolean;
   filterLiveCards: boolean;
+  showHotSearch: boolean;
   minDiggFilter: number;
   maxDurationSec: number;
   blockedKeywords: string[];
@@ -63,6 +64,7 @@ export function defaultSettings(): AppSettings {
     preferH265: false,
     filterAds: true,
     filterLiveCards: true,
+    showHotSearch: true,
     minDiggFilter: 0,
     maxDurationSec: 0,
     blockedKeywords: [],
@@ -164,6 +166,9 @@ export class PrefsStore {
       if (typeof obj['filterLiveCards'] === 'boolean') {
         base.filterLiveCards = obj['filterLiveCards'] as boolean;
       }
+      if (typeof obj['showHotSearch'] === 'boolean') {
+        base.showHotSearch = obj['showHotSearch'] as boolean;
+      }
       if (typeof obj['minDiggFilter'] === 'number') {
         base.minDiggFilter = obj['minDiggFilter'] as number;
       }
@@ -236,6 +241,7 @@ export class PrefsStore {
     AppStorage.setOrCreate('incognitoMode', cfg.incognitoMode);
     AppStorage.setOrCreate('filterAds', cfg.filterAds);
     AppStorage.setOrCreate('filterLiveCards', cfg.filterLiveCards);
+    AppStorage.setOrCreate('showHotSearch', cfg.showHotSearch);
   }
 
   static getCookie(): string {

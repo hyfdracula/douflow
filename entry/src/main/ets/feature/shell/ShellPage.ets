@@ -3,47 +3,44 @@ import { Mat } from '../../common/Mat';
 import { Motion, MOTION_VIVID } from '../../common/Motion';
 import { SafeArea } from '../../common/SafeArea';
 import { Tokens } from '../../common/Tokens';
-import { SearchRouteParam } from '../../common/Types';
-import { DiscoverTabPage } from '../discover/DiscoverTabPage';
 import { FeedTabPage } from '../feed/FeedTabPage';
 import { MineTabPage } from '../mine/MineTabPage';
 
 interface DockTabItem {
   idx: number;
   label: string;
-  icon: Resource;
-  iconActive: Resource;
 }
 
 const DOCK_TABS: DockTabItem[] = [
-  { idx: 0, label: '刷视频', icon: $r('sys.symbol.play_circle'), iconActive: $r('sys.symbol.play_circle_fill') },
-  { idx: 1, label: '发现', icon: $r('sys.symbol.compass'), iconActive: $r('sys.symbol.flame_fill') },
-  { idx: 2, label: '我的', icon: $r('sys.symbol.person'), iconActive: $r('sys.symbol.person_fill') }
+  { idx: 0, label: '首页' },
+  { idx: 1, label: '我的' }
 ];
 
 /**
- * 主外壳：
- * - 沉浸全屏「刷视频」+ 精选瀑布与热榜「发现」+ 高频直达「我的」；
- * - 底部悬浮 Rosen GPU .backgroundEffect 液态玻璃胶囊 + 独立圆形搜索键（方向感知 one-by-one 跟随 + ReplaceSymbolEffect 矢量形变）；
- * - 首页暗场舞台自动使用深色通透玻璃，切至发现/我的自动平滑过渡为当前深浅主题玻璃。
+ * 极简双 Tab 主外壳（已彻底移除「发现」页，一切为刷视频的清晰与直观服务）：
+ * - 底部超薄贴底栏（44vp + 安全区），紧贴屏幕最底缘，彻底解放视频垂直观影视野；
+ * - 首页暗场舞台零实时模糊过绘（#D9050608 纯净低开销底栏），切至「我的」自动切换当前深浅玻璃底栏；
+ * - 进入视频清屏纯净模式时自动隐去底栏，达到 100% 无遮挡全屏观影。
  */
 @Component
 export struct ShellPage {
   @Consume('stack') stack: NavPathStack;
   @StorageLink('bottomInset') bottomInset: number = 20;
-  @StorageLink('winWidthVp') winWidthVp: number = 390;
   @StorageLink('hdsOn') hdsOn: boolean = true;
   @StorageLink('themeDark') themeDark: boolean = false;
   @StorageLink('accentRev') accentRev: number = 0;
   @StorageLink('motionMode') motionMode: string = MOTION_VIVID;
+  @StorageLink('videoCleanMode') videoCleanMode: boolean = false;
 
   @State private tabIdx: number = 0;
-  @State private tabSwitchTick: number = 0;
 
   aboutToAppear(): void {
     const saved: number | undefined = AppStorage.get<number>('shellTab');
-    if (saved !== undefined && saved >= 0 && saved <= 2) {
+    if (saved !== undefined && (saved === 0 || saved === 1)) {
       this.tabIdx = saved;
+    } else {
+      this.tabIdx = 0;
+      AppStorage.setOrCreate('shellTab', 0);
     }
     this.syncStatusBarForTab(this.tabIdx);
   }
@@ -63,8 +60,10 @@ export struct ShellPage {
       return;
     }
     Haptics.tap();
+    if (i !== 0 && this.videoCleanMode) {
+      AppStorage.setOrCreate('videoCleanMode', false);
+    }
     this.tabIdx = i;
-    this.tabSwitchTick += 1;
     AppStorage.setOrCreate('shellTab', i);
     this.syncStatusBarForTab(i);
   }
@@ -75,7 +74,7 @@ export struct ShellPage {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      // 1. 三大核心页面保活栈（切换 Tab 零重载、自动暂停离屏视频）
+      // 1. 首页刷视频 + 我的 双页面保活栈
       Stack() {
         Stack() {
           FeedTabPage({ isActive: this.tabIdx === 0 })
@@ -85,93 +84,59 @@ export struct ShellPage {
         .visibility(this.tabIdx === 0 ? Visibility.Visible : Visibility.None)
 
         Stack() {
-          DiscoverTabPage({ isActive: this.tabIdx === 1 })
+          MineTabPage({ isActive: this.tabIdx === 1 })
         }
         .width('100%')
         .height('100%')
         .visibility(this.tabIdx === 1 ? Visibility.Visible : Visibility.None)
-
-        Stack() {
-          MineTabPage({ isActive: this.tabIdx === 2 })
-        }
-        .width('100%')
-        .height('100%')
-        .visibility(this.tabIdx === 2 ? Visibility.Visible : Visibility.None)
       }
       .width('100%')
       .height('100%')
 
-      // 2. 底部液态玻璃悬浮胶囊 + 独立搜索圆钮
-      Row({ space: 10 }) {
-        Row({ space: 4 }) {
+      // 2. 极简贴底双 Tab 栏（清屏观看时自动隐藏）
+      if (!(this.isDarkStage() && this.videoCleanMode)) {
+        Row() {
           ForEach(DOCK_TABS, (tab: DockTabItem) => {
-            Column({ space: 2 }) {
-              SymbolGlyph(this.tabIdx === tab.idx ? tab.iconActive : tab.icon)
-                .fontSize(21)
-                .fontColor([this.tabIdx === tab.idx
-                  ? Tokens.accent
-                  : (this.isDarkStage() ? '#CCFFFFFF' : Tokens.dim)])
-                .symbolEffect(Motion.replaceEffect(), this.tabSwitchTick)
-
+            Column({ space: 3 }) {
               Text(tab.label)
-                .fontSize(10.5)
-                .fontWeight(this.tabIdx === tab.idx ? FontWeight.Bold : FontWeight.Normal)
+                .fontSize(15.5)
+                .fontWeight(this.tabIdx === tab.idx ? FontWeight.Bold : FontWeight.Medium)
                 .fontColor(this.tabIdx === tab.idx
-                  ? Tokens.accent
-                  : (this.isDarkStage() ? '#B3FFFFFF' : Tokens.dim2))
+                  ? (this.isDarkStage() ? '#FFFFFF' : Tokens.fg)
+                  : (this.isDarkStage() ? '#8CFFFFFF' : Tokens.dim2))
+                .animation(Motion.fadeOpts(140))
+
+              Row()
+                .width(this.tabIdx === tab.idx ? 18 : 0)
+                .height(2.5)
+                .borderRadius(2)
+                .backgroundColor(this.isDarkStage() ? '#FFFFFF' : Tokens.accent)
+                .animation(Motion.flagshipSnappy())
             }
             .layoutWeight(1)
-            .padding({ top: 7, bottom: 7 })
-            .borderRadius(Tokens.rPill)
-            .backgroundColor(this.tabIdx === tab.idx
-              ? (this.isDarkStage() ? '#24FFFFFF' : Tokens.accentSoft)
-              : Color.Transparent)
-            .animation(Motion.flagshipSnappy())
-            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
+            .height(44)
+            .justifyContent(FlexAlign.Center)
+            .alignItems(HorizontalAlign.Center)
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
             .onClick(() => {
               this.switchTab(tab.idx);
             })
           }, (tab: DockTabItem) => String(tab.idx))
         }
-        .width(this.winWidthVp < 370 ? 220 : 244)
-        .padding({ left: 6, right: 6, top: 4, bottom: 4 })
-        .borderRadius(Tokens.rPill)
-        .backgroundColor(this.hdsOn
-          ? Color.Transparent
-          : (this.isDarkStage() ? '#CC12151E' : Tokens.surface))
+        .width('100%')
+        .padding({ bottom: this.bottomInset })
+        .backgroundColor(this.isDarkStage()
+          ? '#D9050608'
+          : (this.hdsOn ? Color.Transparent : Tokens.surface))
         .backgroundEffect(this.isDarkStage()
-          ? Mat.videoGlassEffect(this.hdsOn, true)
+          ? { radius: 0, color: Color.Transparent }
           : Mat.glassEffect(this.hdsOn, true))
-        .border(this.isDarkStage() ? Mat.videoRimBorder(this.hdsOn) : Mat.glassRimBorder(this.hdsOn))
-        .shadow(Mat.glassFloatShadow(this.hdsOn))
-
-        // 独立悬浮圆形搜索键
-        Stack({ alignContent: Alignment.Center }) {
-          SymbolGlyph($r('sys.symbol.magnifyingglass'))
-            .fontSize(20)
-            .fontColor([this.isDarkStage() ? '#FFFFFF' : Tokens.fg])
-        }
-        .width(52)
-        .height(52)
-        .borderRadius(26)
-        .backgroundColor(this.hdsOn
-          ? Color.Transparent
-          : (this.isDarkStage() ? '#CC12151E' : Tokens.surface))
-        .backgroundEffect(this.isDarkStage()
-          ? Mat.videoGlassEffect(this.hdsOn, true)
-          : Mat.glassEffect(this.hdsOn, true))
-        .border(this.isDarkStage() ? Mat.videoRimBorder(this.hdsOn) : Mat.glassRimBorder(this.hdsOn))
-        .shadow(Mat.glassFloatShadow(this.hdsOn))
-        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
-        .onClick(() => {
-          Haptics.tap();
-          const param: SearchRouteParam = { initialKeyword: '' };
-          this.stack.pushPathByName('search', param);
+        .border({
+          width: { top: 0.5 },
+          color: this.isDarkStage() ? '#1AFFFFFF' : Tokens.lineSoft
         })
+        .transition(TransitionEffect.OPACITY.animation(Motion.fadeOpts(140)))
       }
-      .justifyContent(FlexAlign.Center)
-      .alignItems(VerticalAlign.Center)
-      .margin({ bottom: Math.max(12, this.bottomInset + 4) })
     }
     .width('100%')
     .height('100%')

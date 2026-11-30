@@ -314,8 +314,8 @@ export struct SettingsPage {
 
             SettingsLinkCard({
               icon: $r('sys.symbol.funnel'),
-              title: '纯净信息流筛选引擎',
-              subtitle: '自动拦截广告卡片、直播推流与关键词黑名单',
+              title: '纯净筛选与热搜开关',
+              subtitle: '关闭搜索热搜榜、自动拦截广告与直播推流、屏蔽关键词',
               entered: this.entered,
               distanceVp: this.dist('c_filter', 510),
               onMeasured: (a: Area) => {

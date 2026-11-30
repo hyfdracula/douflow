@@ -1,4 +1,5 @@
 import { http } from '@kit.NetworkKit';
+import { util } from '@kit.ArkTS';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -131,6 +132,39 @@ export class DouMediaSaver {
       sizeBytes: buf.byteLength,
       message: albumSaved ? '无水印作品已保存到系统相册' : '无水印作品已保存到「我的 - 下载管理」'
     };
+  }
+
+  /** 将登录二维码 Base64 PNG 一键存入系统相册（方便单机在抖音 App 扫一扫相册登录） */
+  static async savePngBase64ToAlbum(base64OrDataUri: string, writeToAlbum: boolean): Promise<boolean> {
+    if (base64OrDataUri === '') {
+      return false;
+    }
+    try {
+      const comma: number = base64OrDataUri.indexOf(',');
+      const pure: string = (comma >= 0 ? base64OrDataUri.substring(comma + 1) : base64OrDataUri)
+        .replace(/\s+/g, '');
+      if (pure.length < 32) {
+        return false;
+      }
+      const helper: util.Base64Helper = new util.Base64Helper();
+      const bytes: Uint8Array = helper.decodeSync(pure);
+      const buf: ArrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      if (writeToAlbum) {
+        const ok: boolean = await DouMediaSaver.commitToSystemAlbum(
+          buf,
+          photoAccessHelper.PhotoType.IMAGE,
+          'png'
+        );
+        if (ok) {
+          return true;
+        }
+      }
+      const dir: string = DouMediaSaver.ensureDir();
+      return DouMediaSaver.writeSandboxFile(dir + '/login_qr_' + Date.now() + '.png', buf);
+    } catch (e) {
+      hilog.warn(0x0000, TAG, 'savePngBase64ToAlbum err: %{public}s', String(e));
+      return false;
+    }
   }
 
   private static async commitToSystemAlbum(

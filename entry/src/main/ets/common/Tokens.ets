@@ -271,7 +271,7 @@ export class Tokens {
   static readonly rPill: number = 999;
 
   static readonly pagePad: number = 14;
-  static readonly dockReserve: number = 94;
+  static readonly dockReserve: number = 58;
 
   static presetOf(id: string): AccentPreset {
     for (let i: number = 0; i < ACCENT_PRESETS.length; i++) {

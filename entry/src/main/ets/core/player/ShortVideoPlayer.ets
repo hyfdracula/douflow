@@ -39,9 +39,9 @@ export function computeShortVideoBox(
     }
     return { w: Math.max(1, Math.round(sh * vRatio)), h: sh };
   }
-  // 竖屏视频：仅当比例与屏幕接近（差异 <= 22%）时做优雅无拉伸裁剪铺满
+  // 竖屏视频：当比例与屏幕接近（差异 <= 28%）时优雅铺满全屏，视野最直观清晰
   const diffRatio: number = Math.abs(vRatio - sRatio) / sRatio;
-  if (diffRatio <= 0.22) {
+  if (diffRatio <= 0.28) {
     if (vRatio > sRatio) {
       return { w: Math.ceil(sh * vRatio), h: sh };
     }
@@ -71,8 +71,11 @@ export interface ShortPlayerCallbacks {
  * - 支持倍速（含长按 2.0x）、拖拽进度、循环模式与系统播控中心 AVSession 联动。
  */
 export class ShortVideoPlayer {
+  private static sharedSession: avSession.AVSession | null = null;
+  private static sessionInitPending: boolean = false;
+  private static activeController: ShortVideoPlayer | null = null;
+
   private player: media.AVPlayer | null = null;
-  private session: avSession.AVSession | null = null;
   private cb: ShortPlayerCallbacks;
   private surfaceId: string = '';
   private state: string = 'idle';
@@ -84,6 +87,7 @@ export class ShortVideoPlayer {
   private muted: boolean = false;
   private sessionSeq: number = 0;
   private destroyed: boolean = false;
+  private lastTimeEmitMs: number = 0;
   private metaTitle: string = '';
   private metaAuthor: string = '';
   private metaCover: string = '';
@@ -190,7 +194,11 @@ export class ShortVideoPlayer {
     });
 
     p.on('timeUpdate', (ms: number) => {
-      this.cb.onTimeUpdate(ms);
+      const now: number = Date.now();
+      if (now - this.lastTimeEmitMs >= 260) {
+        this.lastTimeEmitMs = now;
+        this.cb.onTimeUpdate(ms);
+      }
     });
 
     p.on('durationUpdate', (durMs: number) => {
@@ -381,25 +389,36 @@ export class ShortVideoPlayer {
       if (ctx === null) {
         return;
       }
-      if (this.session === null) {
+      if (playing) {
+        ShortVideoPlayer.activeController = this;
+      }
+      if (ShortVideoPlayer.sharedSession === null) {
+        if (ShortVideoPlayer.sessionInitPending) {
+          return;
+        }
+        ShortVideoPlayer.sessionInitPending = true;
         avSession.createAVSession(ctx, 'DouFlowVideo', 'video').then((s: avSession.AVSession) => {
-          if (this.destroyed) {
-            void s.destroy();
-            return;
-          }
-          this.session = s;
+          ShortVideoPlayer.sessionInitPending = false;
+          ShortVideoPlayer.sharedSession = s;
           s.on('play', () => {
-            this.play();
+            if (ShortVideoPlayer.activeController !== null) {
+              ShortVideoPlayer.activeController.play();
+            }
           });
           s.on('pause', () => {
-            this.pause();
+            if (ShortVideoPlayer.activeController !== null) {
+              ShortVideoPlayer.activeController.pause();
+            }
           });
           void s.activate();
-          this.pushSessionMeta(s, playing);
+          if (ShortVideoPlayer.activeController !== null) {
+            ShortVideoPlayer.activeController.pushSessionMeta(s, true);
+          }
         }).catch(() => {
+          ShortVideoPlayer.sessionInitPending = false;
         });
-      } else {
-        this.pushSessionMeta(this.session, playing);
+      } else if (ShortVideoPlayer.activeController === this) {
+        this.pushSessionMeta(ShortVideoPlayer.sharedSession, playing);
       }
     } catch (_e) {
     }
@@ -409,8 +428,8 @@ export class ShortVideoPlayer {
     try {
       const meta: avSession.AVMetadata = {
         assetId: 'douflow_cur',
-        title: this.metaTitle !== '' ? this.metaTitle : 'DouFlow 短视频',
-        artist: this.metaAuthor !== '' ? this.metaAuthor : 'DouFlow',
+        title: this.metaTitle !== '' ? this.metaTitle : '抖音山寨版 短视频',
+        artist: this.metaAuthor !== '' ? this.metaAuthor : '抖音山寨版',
         mediaImage: this.metaCover
       };
       void s.setAVMetadata(meta);
@@ -422,27 +441,27 @@ export class ShortVideoPlayer {
     }
   }
 
-  async release(): Promise<void> {
-    this.destroyed = true;
+  /** 离屏休眠：硬释放底层硬件解码器但保持壳对象可复用，防止连续滑刷 100+ 视频时解码池饱和 */
+  async hibernate(): Promise<void> {
+    this.autoPlay = false;
     this.sessionSeq += 1;
-    if (this.session !== null) {
-      const s: avSession.AVSession = this.session;
-      this.session = null;
-      try {
-        await s.deactivate();
-        await s.destroy();
-      } catch (_e) {
-      }
+    if (ShortVideoPlayer.activeController === this) {
+      ShortVideoPlayer.activeController = null;
     }
     if (this.player !== null) {
       const p: media.AVPlayer = this.player;
       this.player = null;
-      this.state = 'released';
+      this.state = 'idle';
       try {
         await p.release();
       } catch (_e) {
       }
     }
+  }
+
+  async release(): Promise<void> {
+    this.destroyed = true;
+    await this.hibernate();
   }
 }
 

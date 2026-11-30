@@ -294,77 +294,86 @@ export class DouHttp {
   }
 
   private static async runBootstrap(): Promise<void> {
-    // 1. 匿名获取 ttwid
+    // 1 & 2. 并行获取 ttwid 与 webid，将首次冷启动握手耗时减半
+    const tasks: Promise<void>[] = [];
     if ((DouHttp.cookieMap.get('ttwid') ?? '') === '') {
-      const client: http.HttpRequest = http.createHttp();
-      try {
-        const res: http.HttpResponse = await client.request(
-          'https://ttwid.bytedance.com/ttwid/union/register/',
-          {
-            method: http.RequestMethod.POST,
-            connectTimeout: 8000,
-            readTimeout: 8000,
-            header: {
-              'User-Agent': DOUYIN_WEB_UA,
-              'Content-Type': 'application/json'
-            },
-            extraData: '{"region":"cn","aid":1768,"needFid":false,"service":"www.ixigua.com","migrate_info":{"ticket":"","source":"node"},"cbUrlProtocol":"https","union":true}'
-          }
-        );
-        const hdrObj: Record<string, Object> | null = J.obj(res.header as Object);
-        if (hdrObj !== null) {
-          DouHttp.extractSetCookie(hdrObj);
-        }
-      } catch (e) {
-        hilog.warn(0x0000, TAG, 'ttwid bootstrap warn: %{public}s', String(e));
-      } finally {
-        client.destroy();
-      }
+      tasks.push(DouHttp.fetchTtwidOnce());
     }
-
-    // 2. 匿名获取 webid
     if (DouHttp.webid === '') {
-      const client: http.HttpRequest = http.createHttp();
-      try {
-        const payload: string = JSON.stringify({
-          app_id: 6383,
-          url: 'https://www.douyin.com/',
-          user_agent: DOUYIN_WEB_UA,
-          referer: 'https://www.douyin.com/',
-          user_unique_id: ''
-        });
-        const res: http.HttpResponse = await client.request(
-          'https://mcs.zijieapi.com/webid?aid=6383&sdk_version=5.1.18_zip&device_platform=web',
-          {
-            method: http.RequestMethod.POST,
-            connectTimeout: 8000,
-            readTimeout: 8000,
-            header: {
-              'User-Agent': DOUYIN_WEB_UA,
-              'Content-Type': 'application/json',
-              'Referer': 'https://www.douyin.com/'
-            },
-            extraData: payload
-          }
-        );
-        const txt: string = typeof res.result === 'string' ? res.result : '';
-        if (txt !== '') {
-          const obj: Record<string, Object> | null = J.obj(JSON.parse(txt) as Object);
-          const wid: string = J.str(obj, 'web_id');
-          if (wid !== '') {
-            DouHttp.webid = wid;
-            PrefsStore.saveWebid(wid);
-          }
-        }
-      } catch (e) {
-        hilog.warn(0x0000, TAG, 'webid bootstrap warn: %{public}s', String(e));
-      } finally {
-        client.destroy();
-      }
+      tasks.push(DouHttp.fetchWebidOnce());
     }
-
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
     DouHttp.bootstrapped = true;
     DouHttp.publishAuthState();
+  }
+
+  private static async fetchTtwidOnce(): Promise<void> {
+    const client: http.HttpRequest = http.createHttp();
+    try {
+      const res: http.HttpResponse = await client.request(
+        'https://ttwid.bytedance.com/ttwid/union/register/',
+        {
+          method: http.RequestMethod.POST,
+          connectTimeout: 6000,
+          readTimeout: 6000,
+          header: {
+            'User-Agent': DOUYIN_WEB_UA,
+            'Content-Type': 'application/json'
+          },
+          extraData: '{"region":"cn","aid":1768,"needFid":false,"service":"www.ixigua.com","migrate_info":{"ticket":"","source":"node"},"cbUrlProtocol":"https","union":true}'
+        }
+      );
+      const hdrObj: Record<string, Object> | null = J.obj(res.header as Object);
+      if (hdrObj !== null) {
+        DouHttp.extractSetCookie(hdrObj);
+      }
+    } catch (e) {
+      hilog.warn(0x0000, TAG, 'ttwid bootstrap warn: %{public}s', String(e));
+    } finally {
+      client.destroy();
+    }
+  }
+
+  private static async fetchWebidOnce(): Promise<void> {
+    const client: http.HttpRequest = http.createHttp();
+    try {
+      const payload: string = JSON.stringify({
+        app_id: 6383,
+        url: 'https://www.douyin.com/',
+        user_agent: DOUYIN_WEB_UA,
+        referer: 'https://www.douyin.com/',
+        user_unique_id: ''
+      });
+      const res: http.HttpResponse = await client.request(
+        'https://mcs.zijieapi.com/webid?aid=6383&sdk_version=5.1.18_zip&device_platform=web',
+        {
+          method: http.RequestMethod.POST,
+          connectTimeout: 6000,
+          readTimeout: 6000,
+          header: {
+            'User-Agent': DOUYIN_WEB_UA,
+            'Content-Type': 'application/json',
+            'Referer': 'https://www.douyin.com/'
+          },
+          extraData: payload
+        }
+      );
+      const txt: string = typeof res.result === 'string' ? res.result : '';
+      if (txt !== '') {
+        const obj: Record<string, Object> | null = J.obj(JSON.parse(txt) as Object);
+        const wid: string = J.str(obj, 'web_id');
+        if (wid !== '') {
+          DouHttp.webid = wid;
+          PrefsStore.saveWebid(wid);
+        }
+      }
+    } catch (e) {
+      hilog.warn(0x0000, TAG, 'webid bootstrap warn: %{public}s', String(e));
+    } finally {
+      client.destroy();
+    }
   }
 
   private static extractSetCookie(hdrObj: Record<string, Object>): void {

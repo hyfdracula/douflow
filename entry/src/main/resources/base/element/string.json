@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "DouFlow native HarmonyOS NEXT Douyin client"
+      "value": "抖音山寨版（DouFlow）极简鸿蒙原生客户端"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "DouFlow main ability"
+      "value": "抖音山寨版主入口"
     },
     {
       "name": "EntryAbility_label",
-      "value": "DouFlow"
+      "value": "抖音山寨版"
     }
   ]
 }
