@@ -1,0 +1,13 @@
+.hvigor/
+oh_modules/
+entry/oh_modules/
+entry/build/
+build/
+.idea/
+.DS_Store
+local.properties
+*.log
+*.hsp
+*.app
+*-signed.hap
+!release/

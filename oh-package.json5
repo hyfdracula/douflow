@@ -1,0 +1,10 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "douflow",
+  "version": "1.0.0",
+  "description": "DouFlow - Native HarmonyOS NEXT Douyin third-party client with liquid-glass HDS UI and flagship spring motion",
+  "main": "",
+  "author": "DouFlow Contributors",
+  "license": "GPL-3.0",
+  "dependencies": {}
+}

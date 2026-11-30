@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "DouFlow native HarmonyOS NEXT entry module",
+  "main": "",
+  "author": "DouFlow Contributors",
+  "license": "GPL-3.0",
+  "dependencies": {}
+}
